@@ -329,6 +329,7 @@ const App = () => {
 
   // The coach's suggestions are a nice-to-have: they never block the form and errors stay quiet.
   useEffect(() => {
+    setSuggestion(null);
     if (!gateway || !isOnline) return;
     let active = true;
     gateway
@@ -454,15 +455,6 @@ const App = () => {
         ]),
       ) as LifeMetricDraft["scores"],
     }));
-    markDraftChanged();
-  };
-
-  const addSuggestedNotes = () => {
-    if (!suggestion?.notes) return;
-    // "—" and "//" separate moments in the sheet, so they can't appear inside one.
-    const notes = suggestion.notes.replaceAll("—", "-").replaceAll("//", "/");
-    setDraft((current) => ({ ...current, notes }));
-    setEditingNotesDate(selectedDate);
     markDraftChanged();
   };
 
@@ -636,14 +628,16 @@ const App = () => {
                 </div>
                 <p>Move a slider for whole numbers, or type a decimal.</p>
               </div>
-              {suggestedKeys.length > 0 && (
+              {suggestion && (Object.keys(suggestion.scores).length > 0 || Object.keys(suggestion.reasons).length > 0) && (
                 <div className="suggestions-bar" role="status">
                   <span>
                     Suggestions from your day{suggestion?.updatedAt ? ` · updated ${suggestion.updatedAt.slice(11, 16)}` : ""}
                   </span>
-                  <button className="button button--quiet" type="button" onClick={applyAllSuggestions}>
-                    Use all {suggestedKeys.length}
-                  </button>
+                  {suggestedKeys.length > 0 && (
+                    <button className="button button--quiet" type="button" onClick={applyAllSuggestions}>
+                      Use all {suggestedKeys.length}
+                    </button>
+                  )}
                 </div>
               )}
               <div className="metrics-grid">
@@ -713,16 +707,13 @@ const App = () => {
                   markDraftChanged();
                 }}
               />
-              {suggestion?.notes && draft.notes.trim() === "" && (
-                <div className="notes-suggestion">
+              {suggestion?.notes && (
+                <section className="notes-suggestion" aria-label="Sundial summary">
                   <div>
-                    <p className="eyebrow">From your day</p>
+                    <p className="eyebrow">From Sundial</p>
                     <p>{suggestion.notes}</p>
                   </div>
-                  <button className="button button--quiet" type="button" onClick={addSuggestedNotes}>
-                    Add to notes
-                  </button>
-                </div>
+                </section>
               )}
             </section>
 

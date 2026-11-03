@@ -158,13 +158,17 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
 .metric-card__slider-row { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; margin-top: 13px; color: var(--muted); font-size: 0.68rem; }
 .metric-card__slider { width: 100%; accent-color: var(--terracotta); cursor: pointer; }
 .metric-card--suggested .metric-card__number::placeholder { color: var(--sage); opacity: 0.55; }
-.metric-card__suggestion { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 10px; color: var(--muted); font-size: 0.74rem; line-height: 1.4; }
+.metric-card__suggestion { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-top: 14px; padding: 12px; border-radius: 10px; background: var(--sage-light); color: var(--muted); font-size: 0.8rem; line-height: 1.5; }
+.metric-card__suggestion-copy { min-width: 0; overflow-wrap: anywhere; }
+.metric-card__suggestion-label { display: block; color: var(--sage); font-weight: 750; }
+.metric-card__suggestion-reason { margin: 4px 0 0; white-space: pre-wrap; }
 .metric-card__use { flex: 0 0 auto; min-height: 28px; padding: 0 11px; color: var(--sage); background: transparent; border: 1px solid rgba(35, 79, 69, 0.22); border-radius: 999px; font: inherit; font-weight: 760; cursor: pointer; }
 .metric-card__use:hover { background: rgba(35, 79, 69, 0.06); }
-.suggestions-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 0 0 14px; padding: 9px 9px 9px 14px; border-radius: 13px; color: var(--sage); background: rgba(35, 79, 69, 0.06); font-size: 0.84rem; font-weight: 650; }
+.suggestions-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin: 0 0 14px; padding: 9px 9px 9px 14px; border-radius: 13px; color: var(--sage); background: rgba(35, 79, 69, 0.06); font-size: 0.84rem; font-weight: 650; }
 .suggestions-bar .button { min-height: 34px; color: var(--sage); border-color: rgba(35, 79, 69, 0.22); }
 .notes-suggestion { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-top: 12px; padding: 12px 14px; border: 1px dashed var(--line); border-radius: 14px; color: var(--muted); font-size: 0.86rem; }
-.notes-suggestion p { margin: 0; }
+.notes-suggestion p { min-width: 0; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
+.notes-suggestion > div { min-width: 0; }
 .notes-suggestion .eyebrow { margin-bottom: 4px; }
 .notes-suggestion .button { flex: 0 0 auto; min-height: 36px; }
 

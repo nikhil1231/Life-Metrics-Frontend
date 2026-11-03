@@ -84,12 +84,13 @@ A **Suggestions** tab in the same spreadsheet holds placeholder scores written b
 | B, C | When it was updated, rules version |
 | D:N | A suggested score per metric, in the B:L order above (blank = no suggestion) |
 | O:Y | Why, per metric (e.g. "Oura sleep score 82, 7h12 asleep") |
-| Z | A notes draft from the day's activities |
+| Z | A generated prose summary of the day's activities |
 
-While a field is empty its suggestion shows as a placeholder with the reason and a **Use** button;
-**Use all** fills every empty field that has one, and **Add to notes** copies the draft. Nothing is
-written until you save, and fields you've already filled are never touched. If the tab doesn't
-exist or can't be read, the form works exactly as before.
+Suggestions and their reasons remain visible alongside your own values, including saved and historic
+days. Empty fields also show a placeholder and a **Use** button; **Use all** fills empty scores.
+The **From Sundial** summary is a separate read-only section, always visible when that day's Notes
+column in Suggestions contains text. It is never copied into your own Notes in Main. Sections without
+data are omitted. If Suggestions cannot be read, the form continues to work normally.
 
 The coach's Google service account can edit the spreadsheet, so protect the **Main** tab (Data →
 Protect sheets and ranges → Main → "Only you"): Google then refuses any write to Main except yours.

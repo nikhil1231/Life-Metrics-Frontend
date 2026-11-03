@@ -60,7 +60,7 @@ describe("Life Metrics app", () => {
     mocks.gateway.loadSuggestion.mockResolvedValue(null);
   });
 
-  it("shows the coach's suggestions as placeholders and only fills them in when asked", async () => {
+  it("keeps formatted suggestions visible while typing and only fills them in when asked", async () => {
     const today = getToday();
     const draft = createEmptyDraft(today);
     draft.scores.mood = "7";
@@ -77,10 +77,16 @@ describe("Life Metrics app", () => {
     const sleep = await screen.findByLabelText("Sleep");
     await waitFor(() => expect(sleep).toHaveAttribute("placeholder", "8"));
     expect(sleep).toHaveValue("");
-    expect(screen.getByText(/Suggested 8 · Oura sleep score 82/)).toBeInTheDocument();
+    await userEvent.type(sleep, "7.5");
+    expect(sleep).toHaveValue("7.5");
+    expect(sleep).toHaveAccessibleDescription("Suggested 8/10 Oura sleep score 82");
+    expect(screen.getByText("Oura sleep score 82")).toBeVisible();
+    expect(screen.getByLabelText("Sleep integer slider")).toHaveAccessibleDescription("Suggested 8/10 Oura sleep score 82");
+    await userEvent.clear(sleep);
+    expect(screen.getByText("Suggested 8/10")).toBeInTheDocument();
     expect(screen.getByText("eating out ×1")).toBeInTheDocument();
     expect(screen.getByLabelText("Mood")).toHaveValue("7");          // a filled field keeps its value
-    expect(screen.queryByText(/Suggested 3/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Suggested 3/)).toBeInTheDocument();
     expect(screen.getByText(/updated 21:30/)).toBeInTheDocument();
     expect(mocks.gateway.upsertRecord).not.toHaveBeenCalled();
 
@@ -88,18 +94,54 @@ describe("Life Metrics app", () => {
     expect(screen.getByLabelText("Exercise")).toHaveValue("6");
     await userEvent.click(screen.getByRole("button", { name: "Use all 1" }));
     expect(sleep).toHaveValue("8");
+    expect(screen.queryByRole("button", { name: /Use all/ })).not.toBeInTheDocument();
+    expect(screen.getByText("Oura sleep score 82")).toBeVisible();
     expect(screen.getByLabelText("Mood")).toHaveValue("7");
-    expect(screen.queryByText(/Suggestions from your day/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Suggestions from your day/)).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "Add to notes" }));
-    expect(screen.queryByText("From your day")).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Sundial summary" })).toHaveTextContent("Climbing 1h30 · Dinner with Sam");
+    expect(screen.queryByRole("button", { name: "Add to notes" })).not.toBeInTheDocument();
+    await userEvent.type(screen.getByRole("textbox", { name: "Moment 1" }), "my own day");
+    expect(screen.getByRole("region", { name: "Sundial summary" })).toBeInTheDocument();
+    expect(screen.getByText("Suggested 8/10")).toBeInTheDocument();
     expect(mocks.gateway.upsertRecord).not.toHaveBeenCalled();     // nothing is saved until you save
 
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(mocks.gateway.upsertRecord).toHaveBeenCalled());
     const saved = mocks.gateway.upsertRecord.mock.calls[0][0];
     expect(saved.scores).toMatchObject({ sleep: 8, exercise: 6, mood: 7 });
-    expect(saved.notes).toBe("Climbing 1h30 · Dinner with Sam");
+    expect(saved.notes).toBe("my own day");
+  });
+
+  it("keeps Sundial context on historic days while editing, and hides it on days without data", async () => {
+    const historic = "2026-01-02";
+    mocks.gateway.loadRecord.mockImplementation(async (date: string) => {
+      const draft = createEmptyDraft(date);
+      if (date === historic) {
+        draft.notes = "my own memories";
+        draft.scores.sleep = "7";
+        draft.scores.diet = "6";
+      }
+      return { draft, rowNumber: date === historic ? 42 : null };
+    });
+    mocks.gateway.loadSuggestion.mockImplementation(async (date: string) => date === historic ? {
+      date, scores: { sleep: 8 }, reasons: { sleep: "seven hours asleep", diet: "Dinner out" },
+      notes: "Gym late afternoon, bit of work afterwards.",
+    } : null);
+    render(<App />);
+    fireEvent.change(screen.getByLabelText("Select date"), { target: { value: historic } });
+    expect(await screen.findByRole("region", { name: "Sundial summary" })).toHaveTextContent("Gym late afternoon");
+    expect(await screen.findByText("my own memories")).toBeInTheDocument();
+    expect(screen.getByLabelText("Sleep")).toHaveValue("7");
+    expect(screen.getByText("seven hours asleep")).toBeInTheDocument();
+    expect(screen.getByText("Dinner out")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Moment 1" }), " and more");
+    expect(screen.getByRole("region", { name: "Sundial summary" })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Select date"), { target: { value: "2026-01-03" } });
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Sundial summary" })).not.toBeInTheDocument());
+    expect(screen.queryByText("seven hours asleep")).not.toBeInTheDocument();
+    expect(screen.queryByText("Dinner out")).not.toBeInTheDocument();
   });
 
   it("works normally when suggestions can't be loaded", async () => {

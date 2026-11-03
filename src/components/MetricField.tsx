@@ -3,7 +3,7 @@ type MetricFieldProps = {
   label: string;
   value: string;
   error?: string;
-  /** The coach's suggested score, shown only while the field is empty. */
+  /** The coach's suggested score, retained alongside the user's saved value. */
   suggestion?: number;
   /** Why it was suggested, or (without a score) what the day showed. */
   reason?: string;
@@ -29,7 +29,7 @@ export const MetricField = ({
 }: MetricFieldProps) => {
   const isEmpty = value.trim() === "";
   const showSuggestion = isEmpty && suggestion !== undefined;
-  const showHint = showSuggestion || (isEmpty && Boolean(reason));
+  const showHint = suggestion !== undefined || Boolean(reason);
   return (
     <div className={`metric-card${error ? " metric-card--error" : ""}${showSuggestion ? " metric-card--suggested" : ""}`}>
       <div className="metric-card__heading">
@@ -60,16 +60,19 @@ export const MetricField = ({
           step="1"
           value={sliderValue(value)}
           aria-label={`${label} integer slider`}
+          aria-describedby={showHint ? `${id}-suggestion` : undefined}
           onChange={(event) => onChange(event.target.value)}
         />
         <span aria-hidden="true">10</span>
       </div>
       {showHint && (
         <div className="metric-card__suggestion" id={`${id}-suggestion`}>
-          <span>
-            {showSuggestion ? `Suggested ${suggestion}${reason ? " · " : ""}` : ""}
-            {reason}
-          </span>
+          <div className="metric-card__suggestion-copy">
+            <span className="metric-card__suggestion-label">
+              {suggestion !== undefined ? `Suggested ${suggestion}/10` : "From your day"}
+            </span>
+            {reason && <p className="metric-card__suggestion-reason">{reason}</p>}
+          </div>
           {showSuggestion && onUseSuggestion && (
             <button
               className="metric-card__use"

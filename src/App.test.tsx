@@ -99,7 +99,7 @@ describe("Life Metrics app", () => {
     expect(screen.getByLabelText("Mood")).toHaveValue("7");
     expect(screen.getByText(/Suggestions from your day/)).toBeInTheDocument();
 
-    expect(screen.getByRole("region", { name: "Sundial summary" })).toHaveTextContent("Climbing 1h30 · Dinner with Sam");
+    expect(screen.getByRole("region", { name: "Sundial summary" })).toHaveTextContent("Climbing1h 30");
     expect(screen.queryByRole("button", { name: "Add to notes" })).not.toBeInTheDocument();
     await userEvent.type(screen.getByRole("textbox", { name: "Moment 1" }), "my own day");
     expect(screen.getByRole("region", { name: "Sundial summary" })).toBeInTheDocument();

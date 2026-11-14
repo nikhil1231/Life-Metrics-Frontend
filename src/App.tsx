@@ -711,7 +711,7 @@ const App = () => {
                 <section className="notes-suggestion" aria-label="Sundial summary">
                   <div>
                     <p className="eyebrow">From Sundial</p>
-                    <p>{suggestion.notes}</p>
+                    <SundialSummary text={suggestion.notes} />
                   </div>
                 </section>
               )}
@@ -752,3 +752,72 @@ const App = () => {
 };
 
 export default App;
+
+function roughTime(hhmm: string): string {
+  const [h, m] = hhmm.split(":").map(Number);
+  const total = Math.round((h * 60 + m) / 30) * 30;
+  const hour = Math.floor(total / 60) % 24;
+  const half = total % 60 === 30;
+  if (hour === 0 && !half) return "midnight";
+  if (hour === 12 && !half) return "noon";
+  const suffix = hour < 12 ? "am" : "pm";
+  return `${hour % 12 || 12}${half ? ":30" : ""}${suffix}`;
+}
+
+function SundialSummary({ text }: { text: string }) {
+  const stats: { label: string; duration: string; range: string }[] = [];
+  const topics: { area: string; what: string }[] = [];
+  const other: string[] = [];
+  for (const raw of text.split(" · ")) {
+    const part = raw.trim();
+    if (!part || part.startsWith("Work blocks:")) continue;
+    if (part.startsWith("Topics discussed:")) {
+      for (const topic of part.slice("Topics discussed:".length).split(";")) {
+        const clean = topic.replace(/\s*\(prompts [^)]*\)/, "").trim();
+        const [area, ...rest] = clean.split(": ");
+        if (clean) topics.push(rest.length ? { area, what: rest.join(": ") } : { area: "", what: clean });
+      }
+      continue;
+    }
+    const match = part.match(/^(.*?)\s+(\d+h\d+|\d+h|\d+m)\b(.*)$/);
+    if (!match) {
+      other.push(part);
+      continue;
+    }
+    const times = match[3].match(/\d{1,2}:\d{2}/g) ?? [];
+    const range =
+      times.length >= 2
+        ? `${roughTime(times[0] ?? "")} – ${roughTime(times[times.length - 1] ?? "")}`
+        : "";
+    stats.push({ label: match[1], duration: match[2].replace("h", "h "), range });
+  }
+  if (stats.length === 0 && topics.length === 0 && other.length === 0) return <p>{text}</p>;
+  return (
+    <div className="sundial-summary">
+      {stats.length > 0 && (
+        <ul className="sundial-stats">
+          {stats.map((stat) => (
+            <li key={stat.label}>
+              <span className="sundial-stats__label">{stat.label}</span>
+              <span className="sundial-stats__duration">{stat.duration}</span>
+              {stat.range && <span className="sundial-stats__range">{stat.range}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {other.map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+      {topics.length > 0 && (
+        <ul className="sundial-topics">
+          {topics.map((topic) => (
+            <li key={`${topic.area}${topic.what}`}>
+              {topic.area && <strong>{topic.area}</strong>}
+              {topic.what}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

@@ -68,3 +68,30 @@ export const formatDisplayDate = (date: string): string => {
     timeZone: "UTC",
   }).format(new Date(Date.UTC(year, month - 1, day, 12)));
 };
+
+/** The `count` days ending on `end` (inclusive), oldest first. */
+export const recentDays = (end: string, count: number): string[] => {
+  const parts = parseIsoDate(end);
+  if (!parts) return [];
+  const [year, month, day] = parts;
+  return Array.from({ length: count }, (_, index) => {
+    const date = new Date(Date.UTC(year, month - 1, day - (count - 1 - index)));
+    return [
+      date.getUTCFullYear(),
+      String(date.getUTCMonth() + 1).padStart(2, "0"),
+      String(date.getUTCDate()).padStart(2, "0"),
+    ].join("-");
+  });
+};
+
+export const formatShortDate = (date: string): string => {
+  const parts = parseIsoDate(date);
+  if (!parts) return date;
+  const [year, month, day] = parts;
+  return new Intl.DateTimeFormat("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(year, month - 1, day, 12)));
+};

@@ -150,4 +150,22 @@ describe("Google Sheets gateway", () => {
     const gateway = createSheetsGateway({ accessToken: "token", spreadsheetId: "sheet", sheetName: "Main", fetchImpl: fetchMock });
     expect(await gateway.loadSuggestion("2026-08-10")).toBeNull();
   });
+
+  it("finds which days have notes from the date and notes columns", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      jsonResponse({
+        valueRanges: [
+          { values: [["Date"], [isoDateToGoogleSerial("2026-08-09")], [isoDateToGoogleSerial("2026-08-10")], [isoDateToGoogleSerial("2026-08-11")]] },
+          { values: [["Notes"], ["Walked"], ["  "]] },
+        ],
+      }),
+    );
+    const gateway = createSheetsGateway({ accessToken: "token", spreadsheetId: "sheet", sheetName: "Main", fetchImpl: fetchMock });
+
+    const noted = await gateway.loadNotedDates(["2026-08-09", "2026-08-10", "2026-08-11", "2026-08-12"]);
+    expect([...noted]).toEqual(["2026-08-09"]);
+    expect(fetchMock.mock.calls[0][0]).toContain("values:batchGet?ranges=");
+    expect(fetchMock.mock.calls[0][0]).toContain("T%3AT");
+  });
 });
+

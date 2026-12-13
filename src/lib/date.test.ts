@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatClockTime,
   getToday,
+  recentDays,
   googleSerialToIsoDate,
   isValidIsoDate,
   isoDateToGoogleSerial,
@@ -35,5 +36,10 @@ describe("Google Sheets date conversion", () => {
     expect(getToday(new Date(2026, 7, 11, 6, 0))).toBe("2026-08-11");
     expect(getToday(new Date(2026, 0, 1, 2, 0))).toBe("2025-12-31");
     expect(getToday(new Date(2026, 2, 1, 3, 0))).toBe("2026-02-28");
+  });
+
+  it("lists the recent days oldest first, across month and year ends", () => {
+    expect(recentDays("2026-03-02", 4)).toEqual(["2026-02-27", "2026-02-28", "2026-03-01", "2026-03-02"]);
+    expect(recentDays("2026-01-01", 2)).toEqual(["2025-12-31", "2026-01-01"]);
   });
 });

@@ -1,7 +1,7 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getToday } from "./lib/date";
+import { getToday, recentDays } from "./lib/date";
 import { createEmptyDraft } from "./lib/records";
 import { METRIC_KEYS } from "./types";
 
@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
     appendRecord: vi.fn(),
     upsertRecord: vi.fn(),
     loadSuggestion: vi.fn(),
+    loadNotedDates: vi.fn(),
   },
 }));
 
@@ -58,6 +59,47 @@ describe("Life Metrics app", () => {
     });
     mocks.gateway.upsertRecord.mockResolvedValue({ rowNumber: 1262, created: false });
     mocks.gateway.loadSuggestion.mockResolvedValue(null);
+    mocks.gateway.loadNotedDates.mockResolvedValue(new Set());
+    localStorage.clear();
+  });
+
+  it("shows the last 7 days as dots, solid where notes were written", async () => {
+    const days = recentDays(getToday(), 7);
+    mocks.gateway.loadNotedDates.mockResolvedValue(new Set([days[1], days[4]]));
+    render(<App />);
+
+    const dots = within(await screen.findByRole("list", { name: "Notes over the last 7 days" })).getAllByRole("button");
+    expect(dots).toHaveLength(7);
+    await waitFor(() => expect(dots[1]).toHaveAccessibleName(/notes written/));
+    expect(dots[4]).toHaveAccessibleName(/notes written/);
+    expect(dots[0]).toHaveAccessibleName(/missed/);
+    expect(dots[6]).toHaveAccessibleName(/\(today\): no notes yet/);
+    expect(dots[6]).toHaveAttribute("aria-current", "date");
+
+    await userEvent.click(dots[1]);
+    await waitFor(() => expect(mocks.gateway.loadRecord).toHaveBeenCalledWith(days[1]));
+    expect(dots[1]).toHaveAttribute("aria-current", "date");
+  });
+
+  it("jumps to the new day when the app is returned to after the day rolls over", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date(2026, 7, 10, 22, 0));
+      render(<App />);
+      fireEvent.change(await screen.findByLabelText("Select date"), { target: { value: "2026-08-01" } });
+      expect(screen.getByLabelText("Select date")).toHaveValue("2026-08-01");
+
+      // Coming back the same day leaves the chosen day alone.
+      fireEvent.focus(window);
+      expect(screen.getByLabelText("Select date")).toHaveValue("2026-08-01");
+
+      vi.setSystemTime(new Date(2026, 7, 11, 7, 0));
+      fireEvent.focus(window);
+      expect(mocks.auth.reconnectIfExpired).toHaveBeenCalled();
+      await waitFor(() => expect(screen.getByLabelText("Select date")).toHaveValue("2026-08-11"));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("keeps formatted suggestions visible while typing and only fills them in when asked", async () => {

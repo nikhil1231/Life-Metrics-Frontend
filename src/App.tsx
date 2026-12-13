@@ -3,7 +3,7 @@ import { MetricField } from "./components/MetricField";
 import { NotesField } from "./components/NotesField";
 import { SegmentedControl } from "./components/SegmentedControl";
 import { APP_CONFIG } from "./config";
-import { formatClockTime, formatDisplayDate, getToday } from "./lib/date";
+import { formatClockTime, formatDisplayDate, formatShortDate, getToday, recentDays } from "./lib/date";
 import { createEmptyDraft, draftFingerprint, validateDraft } from "./lib/records";
 import { hasSuggestion } from "./lib/suggestions";
 import { useGoogleAuth } from "./services/auth";
@@ -27,6 +27,9 @@ type DataStatus = "idle" | "loading" | "saving" | "saved" | "pending" | "syncing
 /** How often unsaved edits are written to this device while typing. */
 const AUTOSAVE_INTERVAL_MS = 3_000;
 
+/** How many days the header's "did I write notes?" dots cover, ending today. */
+const RECENT_DAY_COUNT = 7;
+
 const STORAGE_BLOCKED_MESSAGE =
   "This device is blocking local saves, so unsaved edits are only held in this tab. Save before you close it.";
 
@@ -46,7 +49,7 @@ const App = () => {
   const auth = useGoogleAuth(APP_CONFIG.googleClientId);
   const localRepository = useMemo(() => new LocalRecordRepository(), []);
   const draftRepository = useMemo(() => new DraftRepository(), []);
-  const today = getToday();
+  const [today, setToday] = useState(getToday);
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
   const [localRecords, setLocalRecords] = useState(() => localRepository.list());
   const [selectedDate, setSelectedDate] = useState(today);
@@ -62,6 +65,9 @@ const App = () => {
   const [storageBlocked, setStorageBlocked] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [suggestion, setSuggestion] = useState<DaySuggestion | null>(null);
+  const [sheetNotedDates, setSheetNotedDates] = useState<Set<string>>(() => new Set());
+  const todayRef = useRef(today);
+  const changeDateRef = useRef<(nextDate: string) => void>(() => {});
   const syncRunningRef = useRef(false);
   const initialReconnectCheckedRef = useRef(false);
   const autosaveTimerRef = useRef<number | null>(null);
@@ -208,21 +214,71 @@ const App = () => {
     }
   }, [auth.status, gateway, isOnline, pendingCount, syncPendingRecords]);
 
+  /** A tab or home-screen app left open overnight wakes up on yesterday: move it to the new day. */
+  const catchUpToToday = useCallback(() => {
+    const now = getToday();
+    if (now === todayRef.current) return;
+    todayRef.current = now;
+    setToday(now);
+    changeDateRef.current(now);
+  }, []);
+
   // Only refresh a lapsed Google session when the user comes back to the tab. A
   // tab left open all day would otherwise throw up a Google popup every hour.
+  // Once that check is done, jump to today if the day has rolled over meanwhile.
   useEffect(() => {
-    if (!isOnline) return;
-    const handleFocus = () => auth.reconnectIfExpired();
+    const handleFocus = () => {
+      if (isOnline) auth.reconnectIfExpired();
+      catchUpToToday();
+    };
+    // A phone resuming the app may not fire focus, only a visibility change.
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") catchUpToToday();
+    };
     window.addEventListener("focus", handleFocus);
-    return () => window.removeEventListener("focus", handleFocus);
-  }, [auth.reconnectIfExpired, isOnline]);
+    window.addEventListener("pageshow", catchUpToToday);
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      window.removeEventListener("focus", handleFocus);
+      window.removeEventListener("pageshow", catchUpToToday);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [auth.reconnectIfExpired, catchUpToToday, isOnline]);
 
   // Opening the app counts as coming back to it, but there is no focus event on load.
   useEffect(() => {
     if (initialReconnectCheckedRef.current || !auth.isGoogleReady || !isOnline) return;
     initialReconnectCheckedRef.current = true;
     if (document.hasFocus()) auth.reconnectIfExpired();
-  }, [auth.isGoogleReady, auth.reconnectIfExpired, isOnline]);
+    catchUpToToday();
+  }, [auth.isGoogleReady, auth.reconnectIfExpired, catchUpToToday, isOnline]);
+
+  const recentDates = useMemo(() => recentDays(today, RECENT_DAY_COUNT), [today]);
+
+  // Refetched after each sync finishes, so a day saved here shows up from the sheet too.
+  useEffect(() => {
+    if (!gateway || !isOnline || pendingCount > 0) return;
+    let active = true;
+    gateway
+      .loadNotedDates(recentDates)
+      .then((noted) => {
+        if (active) setSheetNotedDates(noted);
+      })
+      .catch(() => {
+        // The dots are a hint; on-device data still fills them in.
+      });
+    return () => {
+      active = false;
+    };
+  }, [gateway, isOnline, pendingCount, recentDates]);
+
+  const recentDayStates = recentDates.map((date) => {
+    const local = localRecords[date];
+    const localHasNotes = Boolean(local?.draft.notes.trim());
+    const hasNotes =
+      local?.status === "pending" ? localHasNotes : localHasNotes || sheetNotedDates.has(date);
+    return { date, hasNotes };
+  });
 
   useEffect(() => {
     if (!canUseApp) return;
@@ -417,6 +473,10 @@ const App = () => {
     setSuggestion(null);
   };
 
+  useEffect(() => {
+    changeDateRef.current = changeDate;
+  });
+
   const discardRestoredDraft = () => {
     if (!window.confirm("Discard the unsaved changes kept for this day?")) return;
     forgetDraft(selectedDate);
@@ -548,6 +608,31 @@ const App = () => {
           <div>
             <p className="eyebrow">Daily check-in</p>
             <h1>Life Metrics</h1>
+            <ol className="recent-days" aria-label={`Notes over the last ${RECENT_DAY_COUNT} days`}>
+              {recentDayStates.map(({ date, hasNotes }) => {
+                const label = `${formatShortDate(date)}${date === today ? " (today)" : ""}: ${
+                  hasNotes ? "notes written" : date === today ? "no notes yet" : "missed"
+                }`;
+                return (
+                  <li key={date}>
+                    <button
+                      type="button"
+                      className={[
+                        "recent-day",
+                        hasNotes ? "recent-day--done" : "recent-day--missed",
+                        date === today ? "recent-day--today" : "",
+                        date === selectedDate ? "recent-day--selected" : "",
+                      ].filter(Boolean).join(" ")}
+                      title={label}
+                      aria-label={label}
+                      aria-current={date === selectedDate ? "date" : undefined}
+                      disabled={dataStatus === "loading" || dataStatus === "saving"}
+                      onClick={() => changeDate(date)}
+                    />
+                  </li>
+                );
+              })}
+            </ol>
           </div>
         </div>
         <div className="header-actions">

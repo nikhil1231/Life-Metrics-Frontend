@@ -21,6 +21,8 @@ export interface SheetGateway {
   upsertRecord(record: LifeMetricRecord): Promise<SaveResult>;
   /** The coach's suggestion for a day, or null. Read-only: the app never writes this tab. */
   loadSuggestion(date: string): Promise<DaySuggestion | null>;
+  /** Which of the given days have a row with something written in its notes. */
+  loadNotedDates(dates: string[]): Promise<Set<string>>;
 }
 
 export class SheetsApiError extends Error {
@@ -284,5 +286,36 @@ export const createSheetsGateway = ({
     }
   };
 
-  return { loadDateIndex, loadRecord, updateRecord, appendRecord, upsertRecord, loadSuggestion };
+  const loadNotedDates = async (dates: string[]): Promise<Set<string>> => {
+    const sheet = quoteSheetName(sheetName);
+    const ranges = [`${sheet}!A:A`, `${sheet}!T:T`]
+      .map((range) => `ranges=${encodeURIComponent(range)}`)
+      .join("&");
+    const result = await request<{ valueRanges?: Array<{ values?: unknown[][] }> }>(
+      `/values:batchGet?${ranges}&valueRenderOption=UNFORMATTED_VALUE&majorDimension=ROWS`,
+    );
+    const dateColumn = result.valueRanges?.[0]?.values ?? [];
+    const notesColumn = result.valueRanges?.[1]?.values ?? [];
+    const wanted = new Map(dates.map((date) => [isoDateToGoogleSerial(date), date]));
+    const noted = new Set<string>();
+
+    dateColumn.forEach((row, index) => {
+      const value = row[0];
+      if (typeof value !== "number" || !Number.isFinite(value)) return;
+      const date = wanted.get(Math.round(value));
+      const notes = notesColumn[index]?.[0];
+      if (date && notes !== undefined && notes !== null && String(notes).trim() !== "") noted.add(date);
+    });
+    return noted;
+  };
+
+  return {
+    loadDateIndex,
+    loadRecord,
+    updateRecord,
+    appendRecord,
+    upsertRecord,
+    loadSuggestion,
+    loadNotedDates,
+  };
 };

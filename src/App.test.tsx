@@ -65,11 +65,16 @@ describe("Life Metrics app", () => {
 
   it("shows the last 7 days as dots, solid where notes were written", async () => {
     const days = recentDays(getToday(), 7);
-    mocks.gateway.loadNotedDates.mockResolvedValue(new Set([days[1], days[4]]));
+    let answer: (noted: Set<string>) => void = () => {};
+    mocks.gateway.loadNotedDates.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
     render(<App />);
 
     const dots = within(await screen.findByRole("list", { name: "Notes over the last 7 days" })).getAllByRole("button");
     expect(dots).toHaveLength(7);
+    // Never flash a day as missed before the sheet has answered.
+    expect(dots[0]).toHaveAccessibleName(/checking/);
+    await waitFor(() => expect(mocks.gateway.loadNotedDates).toHaveBeenCalled());
+    answer(new Set([days[1], days[4]]));
     await waitFor(() => expect(dots[1]).toHaveAccessibleName(/notes written/));
     expect(dots[4]).toHaveAccessibleName(/notes written/);
     expect(dots[0]).toHaveAccessibleName(/missed/);
@@ -79,6 +84,17 @@ describe("Life Metrics app", () => {
     await userEvent.click(dots[1]);
     await waitFor(() => expect(mocks.gateway.loadRecord).toHaveBeenCalledWith(days[1]));
     expect(dots[1]).toHaveAttribute("aria-current", "date");
+  });
+
+  it("draws the dots from the last answer kept on this device while the sheet loads", async () => {
+    const days = recentDays(getToday(), 7);
+    localStorage.setItem("life_metrics_noted_dates_v1", JSON.stringify([days[2]]));
+    mocks.gateway.loadNotedDates.mockReturnValue(new Promise(() => {}));
+    render(<App />);
+
+    const dots = within(await screen.findByRole("list", { name: "Notes over the last 7 days" })).getAllByRole("button");
+    expect(dots[2]).toHaveAccessibleName(/notes written/);
+    expect(dots[0]).toHaveAccessibleName(/missed/);
   });
 
   it("jumps to the new day when the app is returned to after the day rolls over", async () => {

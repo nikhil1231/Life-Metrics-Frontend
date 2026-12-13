@@ -29,6 +29,17 @@ const AUTOSAVE_INTERVAL_MS = 3_000;
 
 /** How many days the header's "did I write notes?" dots cover, ending today. */
 const RECENT_DAY_COUNT = 7;
+/** The sheet's last answer for the dots, so they draw straight away on the next open. */
+const NOTED_DATES_KEY = "life_metrics_noted_dates_v1";
+
+const readCachedNotedDates = (): Set<string> | null => {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(NOTED_DATES_KEY) ?? "null");
+    return Array.isArray(parsed) ? new Set(parsed.filter((date) => typeof date === "string")) : null;
+  } catch {
+    return null;
+  }
+};
 
 const STORAGE_BLOCKED_MESSAGE =
   "This device is blocking local saves, so unsaved edits are only held in this tab. Save before you close it.";
@@ -65,7 +76,8 @@ const App = () => {
   const [storageBlocked, setStorageBlocked] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
   const [suggestion, setSuggestion] = useState<DaySuggestion | null>(null);
-  const [sheetNotedDates, setSheetNotedDates] = useState<Set<string>>(() => new Set());
+  // null until the sheet (or this device's copy of its last answer) says which days have notes.
+  const [sheetNotedDates, setSheetNotedDates] = useState<Set<string> | null>(readCachedNotedDates);
   const todayRef = useRef(today);
   const changeDateRef = useRef<(nextDate: string) => void>(() => {});
   const syncRunningRef = useRef(false);
@@ -262,7 +274,13 @@ const App = () => {
     gateway
       .loadNotedDates(recentDates)
       .then((noted) => {
-        if (active) setSheetNotedDates(noted);
+        if (!active) return;
+        setSheetNotedDates(noted);
+        try {
+          localStorage.setItem(NOTED_DATES_KEY, JSON.stringify([...noted]));
+        } catch {
+          // Only costs a neutral flash on the next open.
+        }
       })
       .catch(() => {
         // The dots are a hint; on-device data still fills them in.
@@ -275,9 +293,10 @@ const App = () => {
   const recentDayStates = recentDates.map((date) => {
     const local = localRecords[date];
     const localHasNotes = Boolean(local?.draft.notes.trim());
-    const hasNotes =
-      local?.status === "pending" ? localHasNotes : localHasNotes || sheetNotedDates.has(date);
-    return { date, hasNotes };
+    if (local?.status === "pending" || localHasNotes) return { date, state: localHasNotes ? "done" : "missed" };
+    // Don't call a day missed before the sheet has had its say.
+    if (!sheetNotedDates) return { date, state: "unknown" };
+    return { date, state: sheetNotedDates.has(date) ? "done" : "missed" };
   });
 
   useEffect(() => {
@@ -608,10 +627,20 @@ const App = () => {
           <div>
             <p className="eyebrow">Daily check-in</p>
             <h1>Life Metrics</h1>
+          </div>
+        </div>
+        <div className="header-actions">
+          <div className="header-status">
             <ol className="recent-days" aria-label={`Notes over the last ${RECENT_DAY_COUNT} days`}>
-              {recentDayStates.map(({ date, hasNotes }) => {
+              {recentDayStates.map(({ date, state }) => {
                 const label = `${formatShortDate(date)}${date === today ? " (today)" : ""}: ${
-                  hasNotes ? "notes written" : date === today ? "no notes yet" : "missed"
+                  state === "done"
+                    ? "notes written"
+                    : state === "unknown"
+                      ? "checking…"
+                      : date === today
+                        ? "no notes yet"
+                        : "missed"
                 }`;
                 return (
                   <li key={date}>
@@ -619,7 +648,7 @@ const App = () => {
                       type="button"
                       className={[
                         "recent-day",
-                        hasNotes ? "recent-day--done" : "recent-day--missed",
+                        `recent-day--${state}`,
                         date === today ? "recent-day--today" : "",
                         date === selectedDate ? "recent-day--selected" : "",
                       ].filter(Boolean).join(" ")}
@@ -633,17 +662,15 @@ const App = () => {
                 );
               })}
             </ol>
-          </div>
-        </div>
-        <div className="header-actions">
-          <div className={`sync-badge${!isOnline ? " sync-badge--offline" : ""}`} role="status" aria-live="polite">
-            {!isOnline
-              ? pendingCount > 0
-                ? `Offline · ${pendingCount} pending`
-                : "Offline"
-              : pendingCount > 0
-                ? `${pendingCount} pending`
-                : "Synced"}
+            <div className={`sync-badge${!isOnline ? " sync-badge--offline" : ""}`} role="status" aria-live="polite">
+              {!isOnline
+                ? pendingCount > 0
+                  ? `Offline · ${pendingCount} pending`
+                  : "Offline"
+                : pendingCount > 0
+                  ? `${pendingCount} pending`
+                  : "Synced"}
+            </div>
           </div>
           <button
             className="button button--quiet"

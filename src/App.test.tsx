@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
     upsertRecord: vi.fn(),
     loadSuggestion: vi.fn(),
     loadNotedDates: vi.fn(),
+    loadHistory: vi.fn(),
   },
 }));
 
@@ -60,7 +61,19 @@ describe("Life Metrics app", () => {
     mocks.gateway.upsertRecord.mockResolvedValue({ rowNumber: 1262, created: false });
     mocks.gateway.loadSuggestion.mockResolvedValue(null);
     mocks.gateway.loadNotedDates.mockResolvedValue(new Set());
+    mocks.gateway.loadHistory.mockResolvedValue([]);
     localStorage.clear();
+    window.location.hash = "";
+  });
+
+  it("keeps unsaved edits while visiting Insights", async () => {
+    render(<App />);
+    await userEvent.type(await screen.findByLabelText("Mood"), "7");
+    window.location.hash = "#insights";
+    expect(await screen.findByRole("heading", { name: "Overview" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Mood")).not.toBeInTheDocument();
+    window.location.hash = "#check-in";
+    expect(await screen.findByLabelText("Mood")).toHaveValue("7");
   });
 
   it("shows the last 7 days as dots, solid where notes were written", async () => {

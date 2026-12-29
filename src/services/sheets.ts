@@ -1,4 +1,5 @@
 import { isoDateToGoogleSerial } from "../lib/date";
+import { rowsToDays, type InsightDay } from "../lib/insights";
 import { createEmptyDraft, recordToFullRow, rowToDraft } from "../lib/records";
 import { findSuggestion } from "../lib/suggestions";
 import {
@@ -23,6 +24,8 @@ export interface SheetGateway {
   loadSuggestion(date: string): Promise<DaySuggestion | null>;
   /** Which of the given days have a row with something written in its notes. */
   loadNotedDates(dates: string[]): Promise<Set<string>>;
+  /** Every logged day's scores, for the Insights page. Leaves the notes behind. */
+  loadHistory(): Promise<InsightDay[]>;
 }
 
 export class SheetsApiError extends Error {
@@ -309,6 +312,13 @@ export const createSheetsGateway = ({
     return noted;
   };
 
+  const loadHistory = async (): Promise<InsightDay[]> => {
+    const result = await request<{ values?: unknown[][] }>(
+      `${valuesPath("A:R")}?valueRenderOption=UNFORMATTED_VALUE&majorDimension=ROWS`,
+    );
+    return rowsToDays(result.values ?? []);
+  };
+
   return {
     loadDateIndex,
     loadRecord,
@@ -317,5 +327,6 @@ export const createSheetsGateway = ({
     upsertRecord,
     loadSuggestion,
     loadNotedDates,
+    loadHistory,
   };
 };

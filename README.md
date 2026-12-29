@@ -32,6 +32,12 @@ npm run dev
 
 The OAuth client ID and spreadsheet ID are browser configuration, not secrets: Vite embeds them in the production JavaScript. Google Sheet sharing permissions control who can read and write the data. Never add a Google OAuth client secret to this project.
 
+## Insights
+
+The **Insights** page (`#insights`) charts the whole sheet for a chosen time frame, in four tabs: Overview,
+Trends, Patterns and Links. It reads columns A:R only (never the notes), writes nothing, and keeps the last
+copy on the device for offline use. Panic and Discomfort count as better when lower.
+
 ## Sheet contract
 
 The app uses the existing A:T layout:

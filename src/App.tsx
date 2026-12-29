@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { INSIGHT_TABS, InsightsPage, type InsightTab } from "./components/InsightsPage";
 import { MetricField } from "./components/MetricField";
 import { NotesField } from "./components/NotesField";
 import { SegmentedControl } from "./components/SegmentedControl";
@@ -41,6 +42,13 @@ const readCachedNotedDates = (): Set<string> | null => {
   }
 };
 
+/** The Insights tab named by the address (#insights/trends), or null for the check-in. */
+const readInsightTab = (): InsightTab | null => {
+  const [page, tab] = window.location.hash.slice(1).split("/");
+  if (page !== "insights") return null;
+  return INSIGHT_TABS.find(({ id }) => id === tab)?.id ?? "overview";
+};
+
 const STORAGE_BLOCKED_MESSAGE =
   "This device is blocking local saves, so unsaved edits are only held in this tab. Save before you close it.";
 
@@ -78,6 +86,7 @@ const App = () => {
   const [suggestion, setSuggestion] = useState<DaySuggestion | null>(null);
   // null until the sheet (or this device's copy of its last answer) says which days have notes.
   const [sheetNotedDates, setSheetNotedDates] = useState<Set<string> | null>(readCachedNotedDates);
+  const [insightTab, setInsightTab] = useState(readInsightTab);
   const todayRef = useRef(today);
   const changeDateRef = useRef<(nextDate: string) => void>(() => {});
   const syncRunningRef = useRef(false);
@@ -110,6 +119,15 @@ const App = () => {
     rowNumberRef.current = rowNumber;
     isDirtyRef.current = isDirty;
   });
+
+  useEffect(() => {
+    const handleHash = () => {
+      setInsightTab(readInsightTab());
+      document.documentElement.scrollTop = 0;
+    };
+    window.addEventListener("hashchange", handleHash);
+    return () => window.removeEventListener("hashchange", handleHash);
+  }, []);
 
   const refreshLocalRecords = useCallback(() => {
     setLocalRecords(localRepository.list());
@@ -496,6 +514,12 @@ const App = () => {
     changeDateRef.current = changeDate;
   });
 
+  /** Opens a day's check-in from anywhere, leaving Insights if that's what is showing. */
+  const openDay = (date: string) => {
+    changeDate(date);
+    if (insightTab) window.location.hash = "#check-in";
+  };
+
   const discardRestoredDraft = () => {
     if (!window.confirm("Discard the unsaved changes kept for this day?")) return;
     forgetDraft(selectedDate);
@@ -629,6 +653,10 @@ const App = () => {
             <h1>Life Metrics</h1>
           </div>
         </div>
+        <nav className="view-nav" aria-label="Pages">
+          <a href="#check-in" aria-current={insightTab ? undefined : "page"}>Check-in</a>
+          <a href="#insights" aria-current={insightTab ? "page" : undefined}>Insights</a>
+        </nav>
         <div className="header-actions">
           <div className="header-status">
             <ol className="recent-days" aria-label={`Notes over the last ${RECENT_DAY_COUNT} days`}>
@@ -656,7 +684,7 @@ const App = () => {
                       aria-label={label}
                       aria-current={date === selectedDate ? "date" : undefined}
                       disabled={dataStatus === "loading" || dataStatus === "saving"}
-                      onClick={() => changeDate(date)}
+                      onClick={() => openDay(date)}
                     />
                   </li>
                 );
@@ -683,6 +711,18 @@ const App = () => {
         </div>
       </header>
 
+      {insightTab ? (
+        <InsightsPage
+          tab={insightTab}
+          today={today}
+          gateway={gateway}
+          isOnline={isOnline}
+          pendingCount={pendingCount}
+          localRecords={localRecords}
+          onAuthExpired={auth.markExpired}
+          onOpenDay={openDay}
+        />
+      ) : (
       <main className="content">
         <section className="date-panel" aria-labelledby="date-title">
           <div>
@@ -859,6 +899,7 @@ const App = () => {
           </form>
         )}
       </main>
+      )}
     </div>
   );
 };

@@ -35,6 +35,15 @@ describe("Google Sheets gateway", () => {
     expect(fetchMock.mock.calls[1][0]).toContain("A2%3AT2");
   });
 
+  it("loads every logged day without the notes column", async () => {
+    const serial = isoDateToGoogleSerial(record.date);
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({ values: [["Date"], [serial, 3.7]] }));
+    const gateway = createSheetsGateway({ accessToken: "token", spreadsheetId: "sheet", sheetName: "Main", fetchImpl: fetchMock });
+
+    expect(await gateway.loadHistory()).toEqual([{ serial, scores: { discomfort: 3.7 }, quality: null, j: "" }]);
+    expect(fetchMock.mock.calls[0][0]).toContain("A%3AR");
+  });
+
   it("updates only active ranges and preserves hidden columns", async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({}));
     const gateway = createSheetsGateway({ accessToken: "token", spreadsheetId: "sheet", sheetName: "Main", fetchImpl: fetchMock });
